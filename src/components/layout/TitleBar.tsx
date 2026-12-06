@@ -32,7 +32,7 @@ export const TitleBar: React.FC = () => {
   return (
     <header
       onDoubleClick={handleDoubleClick}
-      className="h-11 bg-[#F3EBDD]/90 border-b border-[#E8DFD1] flex items-center justify-between px-3 select-none z-30 flex-shrink-0 backdrop-blur-md app-drag"
+      className="no-print h-11 bg-[#F3EBDD]/90 border-b border-[#E8DFD1] flex items-center justify-between px-3 select-none z-30 flex-shrink-0 backdrop-blur-md app-drag"
     >
       {/* Left: macOS Native Traffic Lights Reserved Space + Bookshelf Home Icon */}
       <div className="flex items-center space-x-2">

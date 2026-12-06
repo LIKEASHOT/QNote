@@ -352,3 +352,53 @@
   height: 0;
   pointer-events: none;
 }
+
+/* ==========================================================================
+   Print / PDF Export Clean Layout
+   ========================================================================== */
+@media print {
+  html,
+  body,
+  #root,
+  #root > div,
+  main,
+  .print-workspace,
+  .print-canvas {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+    background: #FFFFFF !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-paper {
+    max-width: 100% !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    zoom: 1 !important;
+  }
+
+  .tiptap pre,
+  .tiptap blockquote,
+  .tiptap table,
+  .tiptap .image-resizer-wrapper {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .tiptap pre {
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+  }
+}

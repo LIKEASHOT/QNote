@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Heading1,
   Heading2,
@@ -18,6 +18,11 @@ import {
   ListOrdered,
   List,
   MoveVertical,
+  Download,
+  Copy,
+  FileText,
+  FileDown,
+  ChevronDown,
 } from 'lucide-react';
 import { Editor } from '@tiptap/react';
 
@@ -30,6 +35,9 @@ interface EditorToolbarProps {
   onInsertImage: () => void;
   onInsertMath: () => void;
   onInsertCallout: () => void;
+  onCopyMarkdown: () => void;
+  onExportMarkdown: () => void;
+  onExportPdf: () => void;
 }
 
 export const EditorToolbar: React.FC<EditorToolbarProps> = ({
@@ -41,11 +49,35 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   onInsertImage,
   onInsertMath,
   onInsertCallout,
+  onCopyMarkdown,
+  onExportMarkdown,
+  onExportPdf,
 }) => {
+  const [isExportOpen, setIsExportOpen] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isExportOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setIsExportOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsExportOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [isExportOpen]);
+
   if (!editor) return null;
 
   return (
-    <div className="sticky top-0 z-20 bg-[#FAF7F2]/95 backdrop-blur-sm border-b border-[#E8DFD1] px-4 py-2 flex items-center justify-between flex-wrap gap-2 text-xs select-none">
+    <div className="no-print sticky top-0 z-20 bg-[#FAF7F2]/95 backdrop-blur-sm border-b border-[#E8DFD1] px-4 py-2 flex items-center justify-between flex-wrap gap-2 text-xs select-none">
       {/* Left: Headings & Typography */}
       <div className="flex items-center space-x-1">
         {/* H1 */}
@@ -314,6 +346,77 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           <ImageIcon className="w-3.5 h-3.5" />
           <span className="text-[11px]">图片</span>
         </button>
+
+        <div className="h-4 w-[1px] bg-[#E8DFD1] mx-1" />
+
+        {/* Export Dropdown Menu */}
+        <div className="relative" ref={exportMenuRef}>
+          <button
+            type="button"
+            onClick={() => setIsExportOpen((prev) => !prev)}
+            className={`flex items-center space-x-1 px-2.5 py-1 rounded-lg border transition-all ${
+              isExportOpen
+                ? 'bg-[#FAF0ED] text-[#C97B63] border-[#F0D5CD]'
+                : 'bg-white hover:bg-[#F3EBDD] text-[#38332B] border-[#E8DFD1]'
+            }`}
+            title="导出笔记（支持 Markdown / PDF）"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span className="text-[11px] font-medium">导出</span>
+            <ChevronDown className={`w-3 h-3 text-[#847D72] transition-transform ${isExportOpen ? 'rotate-180' : ''}`} />
+          </button>
+
+          {isExportOpen && (
+            <div className="absolute right-0 mt-1.5 w-56 bg-white/95 backdrop-blur-md rounded-xl border border-[#E8DFD1] shadow-xl py-1.5 z-40 animate-in fade-in zoom-in-95 duration-100">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsExportOpen(false);
+                  onCopyMarkdown();
+                }}
+                className="w-full px-3 py-2 text-left hover:bg-[#FAF7F2] flex items-start space-x-2.5 transition-colors"
+              >
+                <Copy className="w-4 h-4 text-[#C97B63] mt-0.5 flex-shrink-0" />
+                <div>
+                  <div className="text-xs font-medium text-[#38332B]">复制为 Markdown</div>
+                  <div className="text-[10.5px] text-[#847D72]">直接粘贴给 AI 对话，最快最省 Token</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsExportOpen(false);
+                  onExportMarkdown();
+                }}
+                className="w-full px-3 py-2 text-left hover:bg-[#FAF7F2] flex items-start space-x-2.5 transition-colors"
+              >
+                <FileText className="w-4 h-4 text-[#58544E] mt-0.5 flex-shrink-0" />
+                <div>
+                  <div className="text-xs font-medium text-[#38332B]">导出 Markdown (.md)</div>
+                  <div className="text-[10.5px] text-[#847D72]">保留代码/表格/公式，自动清理大图乱码</div>
+                </div>
+              </button>
+
+              <div className="my-1 border-t border-[#F0E9DF]" />
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsExportOpen(false);
+                  onExportPdf();
+                }}
+                className="w-full px-3 py-2 text-left hover:bg-[#FAF7F2] flex items-start space-x-2.5 transition-colors"
+              >
+                <FileDown className="w-4 h-4 text-[#58544E] mt-0.5 flex-shrink-0" />
+                <div>
+                  <div className="text-xs font-medium text-[#38332B]">导出 PDF (.pdf)</div>
+                  <div className="text-[10.5px] text-[#847D72]">图文并茂原样导出，适合含截图笔记</div>
+                </div>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

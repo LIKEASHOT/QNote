@@ -1,6 +1,7 @@
 delete process.env.ELECTRON_RUN_AS_NODE;
-const { app, BrowserWindow, shell, ipcMain } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, dialog } = require('electron');
 const path = require('path');
+const fs = require('fs');
 
 let mainWindow = null;
 
@@ -50,6 +51,56 @@ ipcMain.on('window-maximize-toggle', () => {
     mainWindow.unmaximize();
   } else {
     mainWindow.maximize();
+  }
+});
+
+// Export Markdown (.md) via native macOS Save Dialog
+ipcMain.handle('export-markdown', async (_event, { title, content }) => {
+  if (!mainWindow) return { success: false, canceled: true };
+  const safeName = (title || 'QNote-笔记').replace(/[\\/:*?"<>|]/g, '_').trim() || 'QNote-笔记';
+  const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+    title: '导出为 Markdown',
+    defaultPath: `${safeName}.md`,
+    filters: [{ name: 'Markdown 文件', extensions: ['md'] }],
+  });
+  if (canceled || !filePath) {
+    return { success: false, canceled: true };
+  }
+  try {
+    await fs.promises.writeFile(filePath, content, 'utf-8');
+    return { success: true, filePath };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+// Export PDF (.pdf) via Electron printToPDF & native macOS Save Dialog
+ipcMain.handle('export-pdf', async (_event, { title }) => {
+  if (!mainWindow) return { success: false, canceled: true };
+  const safeName = (title || 'QNote-笔记').replace(/[\\/:*?"<>|]/g, '_').trim() || 'QNote-笔记';
+  const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+    title: '导出为 PDF',
+    defaultPath: `${safeName}.pdf`,
+    filters: [{ name: 'PDF 文档', extensions: ['pdf'] }],
+  });
+  if (canceled || !filePath) {
+    return { success: false, canceled: true };
+  }
+  try {
+    const pdfBuffer = await mainWindow.webContents.printToPDF({
+      printBackground: true,
+      pageSize: 'A4',
+      margins: {
+        top: 0.4,
+        bottom: 0.4,
+        left: 0.4,
+        right: 0.4,
+      },
+    });
+    await fs.promises.writeFile(filePath, pdfBuffer);
+    return { success: true, filePath };
+  } catch (err) {
+    return { success: false, error: err.message };
   }
 });
 

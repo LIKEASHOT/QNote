@@ -113,7 +113,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, [outline, filterText, collapsedIds, hasChildrenMap]);
 
   return (
-    <aside className="w-64 h-full bg-[#FAF7F2] border-r border-[#E8DFD1] flex flex-col flex-shrink-0 select-none">
+    <aside className="no-print w-64 h-full bg-[#FAF7F2] border-r border-[#E8DFD1] flex flex-col flex-shrink-0 select-none">
       {/* Header */}
       <div className="p-3 border-b border-[#F0E9DF]">
         <div className="flex items-center justify-between mb-2">

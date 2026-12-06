@@ -21,7 +21,12 @@ import { useNotebookStore } from '../../stores/useNotebookStore';
 import { OutlineItem } from '../../types';
 import { lowlight } from '../../utils/lowlightSetup';
 import { detectCode, detectTable } from '../../utils/pasteDetector';
-import { Undo2, X, Code2 } from 'lucide-react';
+import {
+  tiptapJsonToMarkdown,
+  exportMarkdownFile,
+  exportPdfFile,
+} from '../../utils/markdownExporter';
+import { Undo2, X, Code2, Check } from 'lucide-react';
 
 interface EditorViewProps {
   notebookId: string;
@@ -41,6 +46,7 @@ export const EditorView: React.FC<EditorViewProps> = ({ notebookId }) => {
     language: string;
     rawText: string;
   } | null>(null);
+  const [exportToast, setExportToast] = useState<string | null>(null);
 
   // Auto-dismiss code detection toast after 3 seconds
   useEffect(() => {
@@ -50,6 +56,15 @@ export const EditorView: React.FC<EditorViewProps> = ({ notebookId }) => {
     }, 3000);
     return () => clearTimeout(timer);
   }, [detectedCodeToast]);
+
+  // Auto-dismiss export toast after 3 seconds
+  useEffect(() => {
+    if (!exportToast) return;
+    const timer = setTimeout(() => {
+      setExportToast(null);
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [exportToast]);
 
   const editorContainerRef = useRef<HTMLDivElement>(null);
   const paperCardRef = useRef<HTMLDivElement>(null);
@@ -441,6 +456,45 @@ export const EditorView: React.FC<EditorViewProps> = ({ notebookId }) => {
     }
   };
 
+  const handleCopyMarkdown = async () => {
+    if (!editor || !notebook) return;
+    const md = tiptapJsonToMarkdown(editor.getJSON(), notebook.title);
+    try {
+      await navigator.clipboard.writeText(md);
+      setExportToast('已复制为 Markdown，可直接粘贴给 AI');
+    } catch {
+      // Fallback for clipboard permission issues
+      const textarea = document.createElement('textarea');
+      textarea.value = md;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      setExportToast('已复制为 Markdown，可直接粘贴给 AI');
+    }
+  };
+
+  const handleExportMarkdown = async () => {
+    if (!editor || !notebook) return;
+    const md = tiptapJsonToMarkdown(editor.getJSON(), notebook.title);
+    const res = await exportMarkdownFile(notebook.title, md);
+    if (res.success) {
+      setExportToast('已导出 Markdown 文件 (.md)');
+    } else if (!res.canceled && res.error) {
+      setExportToast(`导出失败：${res.error}`);
+    }
+  };
+
+  const handleExportPdf = async () => {
+    if (!notebook) return;
+    const res = await exportPdfFile(notebook.title);
+    if (res.success) {
+      setExportToast('已导出 PDF 文档 (.pdf)');
+    } else if (!res.canceled && res.error) {
+      setExportToast(`导出 PDF 失败：${res.error}`);
+    }
+  };
+
   if (!notebook) {
     return (
       <div className="flex-1 flex items-center justify-center text-[#A4A09A]">
@@ -461,7 +515,7 @@ export const EditorView: React.FC<EditorViewProps> = ({ notebookId }) => {
       )}
 
       {/* Main Continuous Document Workspace */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden relative">
+      <div className="print-workspace flex-1 flex flex-col h-full overflow-hidden relative">
         {/* Top Delicate Formatting Toolbar */}
         <EditorToolbar
           editor={editor}
@@ -472,11 +526,14 @@ export const EditorView: React.FC<EditorViewProps> = ({ notebookId }) => {
           onInsertImage={handleInsertImage}
           onInsertMath={handleInsertMath}
           onInsertCallout={handleInsertCallout}
+          onCopyMarkdown={handleCopyMarkdown}
+          onExportMarkdown={handleExportMarkdown}
+          onExportPdf={handleExportPdf}
         />
 
         {/* Floating Code Detection Toast (auto-dismisses after 3s) */}
         {detectedCodeToast && (
-          <div className="absolute top-12 right-6 z-30 flex items-center space-x-2 bg-white/95 backdrop-blur-md px-3 py-2 rounded-xl border border-[#F0D5CD] shadow-lg text-xs animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className="no-print absolute top-12 right-6 z-30 flex items-center space-x-2 bg-white/95 backdrop-blur-md px-3 py-2 rounded-xl border border-[#F0D5CD] shadow-lg text-xs animate-in fade-in slide-in-from-top-2 duration-200">
             <Code2 className="w-4 h-4 text-[#C97B63]" />
             <span className="text-[#38332B]">
               已智能识别并包裹为 <strong>{detectedCodeToast.language}</strong> 代码块
@@ -497,15 +554,29 @@ export const EditorView: React.FC<EditorViewProps> = ({ notebookId }) => {
           </div>
         )}
 
+        {/* Floating Export Success Toast (auto-dismisses after 3s) */}
+        {exportToast && (
+          <div className="no-print absolute top-12 right-6 z-30 flex items-center space-x-2 bg-white/95 backdrop-blur-md px-3.5 py-2 rounded-xl border border-[#E8DFD1] shadow-lg text-xs animate-in fade-in slide-in-from-top-2 duration-200">
+            <Check className="w-4 h-4 text-[#5F8D6A]" />
+            <span className="text-[#38332B] font-medium">{exportToast}</span>
+            <button
+              onClick={() => setExportToast(null)}
+              className="p-0.5 text-[#A4A09A] hover:text-[#38332B]"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* Continuous Canvas Scrollable Area */}
         <div
           ref={editorContainerRef}
-          className="flex-1 overflow-auto px-6 sm:px-12 md:px-20 py-10 relative"
+          className="print-canvas flex-1 overflow-auto px-6 sm:px-12 md:px-20 py-10 relative"
         >
           {/* Centered Parchment Paper Document Layout */}
           <div
             ref={paperCardRef}
-            className="max-w-[860px] mx-auto min-h-[85vh] bg-white rounded-2xl p-8 sm:p-14 border border-[#E8DFD1] shadow-2xs origin-top"
+            className="print-paper max-w-[860px] mx-auto min-h-[85vh] bg-white rounded-2xl p-8 sm:p-14 border border-[#E8DFD1] shadow-2xs origin-top"
             style={{
               fontSize: `${fontSize}px`,
               zoom: zoomLevel,
@@ -522,13 +593,13 @@ export const EditorView: React.FC<EditorViewProps> = ({ notebookId }) => {
           </div>
 
           {/* Bottom Zen Space */}
-          <div className="h-32 flex items-center justify-center text-[11px] text-[#C4B8A5]">
+          <div className="no-print h-32 flex items-center justify-center text-[11px] text-[#C4B8A5]">
             ~ QNote 暖纸长卷·笔耕不辍 ~
           </div>
         </div>
 
         {/* Floating Zoom Indicator & Control Pill */}
-        <div className="absolute bottom-5 right-6 z-20 flex items-center space-x-1 bg-white/90 backdrop-blur-md px-2 py-1 rounded-xl border border-[#E8DFD1] shadow-md text-xs select-none transition-all hover:bg-white">
+        <div className="no-print absolute bottom-5 right-6 z-20 flex items-center space-x-1 bg-white/90 backdrop-blur-md px-2 py-1 rounded-xl border border-[#E8DFD1] shadow-md text-xs select-none transition-all hover:bg-white">
           <button
             onClick={() => setZoomLevel((prev) => Math.max(0.6, Math.round((prev - 0.1) * 10) / 10))}
             className="w-5 h-5 flex items-center justify-center rounded text-[#847D72] hover:text-[#38332B] hover:bg-[#F3EBDD] font-bold"
