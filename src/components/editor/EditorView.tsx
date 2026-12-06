@@ -66,12 +66,11 @@ export const EditorView: React.FC<EditorViewProps> = ({ notebookId }) => {
     return () => clearTimeout(timer);
   }, [exportToast]);
 
-  const editorContainerRef = useRef<HTMLDivElement>(null);
   const paperCardRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef<number>(notebook?.zoomLevel || 1.0);
   const rafIdRef = useRef<number | null>(null);
 
-  // Extract headings from editor HTML or DOM
+  // Collect heading positions from the editor document.
   const updateOutline = useCallback((editorInstance: any) => {
     if (!editorInstance) return;
     const items: OutlineItem[] = [];
@@ -413,10 +412,8 @@ export const EditorView: React.FC<EditorViewProps> = ({ notebookId }) => {
   }, [editor, toggleOutline]);
 
   const handleSelectHeading = (item: OutlineItem) => {
-    if (!editorContainerRef.current) return;
-    const headings = editorContainerRef.current.querySelectorAll('h1, h2, h3, h4');
-    const target = Array.from(headings).find((h) => h.textContent?.trim() === item.text.trim());
-    if (target) {
+    const target = editor?.view.nodeDOM(item.pos);
+    if (target instanceof HTMLElement) {
       target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
@@ -569,10 +566,7 @@ export const EditorView: React.FC<EditorViewProps> = ({ notebookId }) => {
         )}
 
         {/* Continuous Canvas Scrollable Area */}
-        <div
-          ref={editorContainerRef}
-          className="print-canvas flex-1 overflow-auto px-6 sm:px-12 md:px-20 py-10 relative"
-        >
+        <div className="print-canvas flex-1 overflow-auto px-6 sm:px-12 md:px-20 py-10 relative">
           {/* Centered Parchment Paper Document Layout */}
           <div
             ref={paperCardRef}
