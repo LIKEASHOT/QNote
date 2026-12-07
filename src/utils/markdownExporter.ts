@@ -5,14 +5,24 @@ export interface ExportResult {
   canceled?: boolean;
   filePath?: string;
   error?: string;
+  skippedImages?: number;
 }
+
+interface MarkdownImage {
+  token: string;
+  source: string;
+  alt: string;
+  fallback: string;
+}
+
+type ImageRenderer = (node: JSONContent) => string;
 
 declare global {
   interface Window {
     electronAPI?: {
       platform: string;
       toggleMaximize: () => void;
-      exportMarkdown?: (payload: { title: string; content: string }) => Promise<ExportResult>;
+      exportMarkdown?: (payload: { title: string; content: string; images: MarkdownImage[] }) => Promise<ExportResult>;
       exportPdf?: (payload: { title: string }) => Promise<ExportResult>;
     };
   }
@@ -67,7 +77,7 @@ function renderTextWithMarks(node: JSONContent): string {
 /**
  * Render inline children of a paragraph, heading, or table cell
  */
-function renderInline(nodes?: JSONContent[]): string {
+function renderInline(nodes: JSONContent[] | undefined, renderImage: ImageRenderer): string {
   if (!nodes || nodes.length === 0) return '';
   return nodes
     .map((child) => {
@@ -83,7 +93,7 @@ function renderInline(nodes?: JSONContent[]): string {
         case 'image':
           return renderImage(child);
         default:
-          return renderInline(child.content);
+          return renderInline(child.content, renderImage);
       }
     })
     .join('');
@@ -93,10 +103,10 @@ function renderInline(nodes?: JSONContent[]): string {
  * Render image node cleanly for AI consumption:
  * Strip huge base64 data URIs so they never blow up AI context/token windows.
  */
-function renderImage(node: JSONContent): string {
+function renderImageForClipboard(node: JSONContent): string {
   const src: string = node.attrs?.src || '';
   const alt: string = (node.attrs?.alt || '').trim();
-  if (!src || src.startsWith('data:')) {
+  if (!src || /^data:/i.test(src)) {
     return alt ? `[图片: ${alt}]` : '[图片]';
   }
   return `![${alt || '图片'}](${src})`;
@@ -105,14 +115,14 @@ function renderImage(node: JSONContent): string {
 /**
  * Render a TipTap table node to standard GFM Markdown table
  */
-function renderTable(node: JSONContent): string {
+function renderTable(node: JSONContent, renderImage: ImageRenderer): string {
   const rows = node.content || [];
   if (rows.length === 0) return '';
 
   const matrix: string[][] = rows.map((row) =>
     (row.content || []).map((cell) => {
       const cellText = (cell.content || [])
-        .map((block) => renderInline(block.content))
+        .map((block) => block.type === 'image' ? renderImage(block) : renderInline(block.content, renderImage))
         .join(' ')
         .replace(/\n+/g, '<br>')
         .replace(/\|/g, '\\|')
@@ -140,7 +150,7 @@ function renderTable(node: JSONContent): string {
 /**
  * Render bulletList or orderedList (supports nested lists)
  */
-function renderList(node: JSONContent, ordered: boolean, depth = 0): string {
+function renderList(node: JSONContent, ordered: boolean, renderImage: ImageRenderer, depth: number): string {
   const items = node.content || [];
   const startNum = Number(node.attrs?.start ?? node.attrs?.order ?? 1) || 1;
   const indent = '  '.repeat(depth);
@@ -154,18 +164,18 @@ function renderList(node: JSONContent, ordered: boolean, depth = 0): string {
       const parts: string[] = [];
       children.forEach((child, cIdx) => {
         if (child.type === 'paragraph') {
-          const text = renderInline(child.content);
+          const text = renderInline(child.content, renderImage);
           if (cIdx === 0) {
             parts.push(`${indent}${marker}${text}`);
           } else {
             parts.push(`${indent}  ${text}`);
           }
         } else if (child.type === 'bulletList') {
-          parts.push(renderList(child, false, depth + 1));
+          parts.push(renderList(child, false, renderImage, depth + 1));
         } else if (child.type === 'orderedList') {
-          parts.push(renderList(child, true, depth + 1));
+          parts.push(renderList(child, true, renderImage, depth + 1));
         } else {
-          const blockMd = renderBlock(child, depth + 1);
+          const blockMd = renderBlock(child, renderImage, depth + 1);
           if (blockMd) {
             const prefix = cIdx === 0 ? `${indent}${marker}` : `${indent}  `;
             parts.push(`${prefix}${blockMd}`);
@@ -181,16 +191,16 @@ function renderList(node: JSONContent, ordered: boolean, depth = 0): string {
 /**
  * Render a single block-level TipTap node to Markdown
  */
-function renderBlock(node: JSONContent, depth = 0): string {
+function renderBlock(node: JSONContent, renderImage: ImageRenderer, depth = 0): string {
   switch (node.type) {
     case 'heading': {
       const level = Math.min(6, Math.max(1, Number(node.attrs?.level) || 1));
-      const text = renderInline(node.content).trim();
+      const text = renderInline(node.content, renderImage).trim();
       return `${'#'.repeat(level)} ${text}`;
     }
 
     case 'paragraph': {
-      return renderInline(node.content);
+      return renderInline(node.content, renderImage);
     }
 
     case 'codeBlock': {
@@ -202,7 +212,7 @@ function renderBlock(node: JSONContent, depth = 0): string {
 
     case 'blockquote': {
       const inner = (node.content || [])
-        .map((child) => renderBlock(child, depth))
+        .map((child) => renderBlock(child, renderImage, depth))
         .filter((s) => s !== '')
         .join('\n\n');
       if (!inner) return '';
@@ -213,16 +223,16 @@ function renderBlock(node: JSONContent, depth = 0): string {
     }
 
     case 'bulletList':
-      return renderList(node, false, depth);
+      return renderList(node, false, renderImage, depth);
 
     case 'orderedList':
-      return renderList(node, true, depth);
+      return renderList(node, true, renderImage, depth);
 
     case 'horizontalRule':
       return '---';
 
     case 'table':
-      return renderTable(node);
+      return renderTable(node, renderImage);
 
     case 'mathBlock': {
       const latex = (node.attrs?.latex || '').trim();
@@ -234,7 +244,7 @@ function renderBlock(node: JSONContent, depth = 0): string {
 
     default: {
       if (node.content) {
-        return node.content.map((c) => renderBlock(c, depth)).join('\n\n');
+        return node.content.map((c) => renderBlock(c, renderImage, depth)).join('\n\n');
       }
       return '';
     }
@@ -244,10 +254,14 @@ function renderBlock(node: JSONContent, depth = 0): string {
 /**
  * Convert TipTap JSON document into clean, AI-friendly Markdown.
  */
-export function tiptapJsonToMarkdown(doc: JSONContent, notebookTitle?: string): string {
+export function tiptapJsonToMarkdown(
+  doc: JSONContent,
+  notebookTitle?: string,
+  renderImage: ImageRenderer = renderImageForClipboard,
+): string {
   const blocks = doc.content || [];
   const renderedBlocks = blocks
-    .map((block) => renderBlock(block))
+    .map((block) => renderBlock(block, renderImage))
     .filter((b, idx, arr) => {
       // Collapse consecutive empty lines
       if (b.trim() === '' && (idx === 0 || arr[idx - 1].trim() === '')) {
@@ -275,13 +289,25 @@ export function sanitizeFileName(name: string): string {
 /**
  * Export Markdown file via Electron native dialog, or browser Blob download fallback
  */
-export async function exportMarkdownFile(title: string, markdown: string): Promise<ExportResult> {
-  if (window.electronAPI?.exportMarkdown) {
-    return window.electronAPI.exportMarkdown({ title, content: markdown });
-  }
-
-  // Browser fallback
+export async function exportMarkdownFile(title: string, doc: JSONContent): Promise<ExportResult> {
   try {
+    if (window.electronAPI?.exportMarkdown) {
+      const images: MarkdownImage[] = [];
+      const content = tiptapJsonToMarkdown(doc, title, (node) => {
+        const source: string = node.attrs?.src || '';
+        const fallback = renderImageForClipboard(node);
+        if (!/^(data:image\/|https?:\/\/)/i.test(source)) return fallback;
+
+        const token = `@@QN_IMAGE_${crypto.randomUUID()}@@`;
+        const alt = String(node.attrs?.alt || '图片').replace(/\s+/g, ' ').trim() || '图片';
+        images.push({ token, source, alt, fallback });
+        return token;
+      });
+      return await window.electronAPI.exportMarkdown({ title, content, images });
+    }
+
+    // Browser fallback
+    const markdown = tiptapJsonToMarkdown(doc, title);
     const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

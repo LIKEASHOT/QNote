@@ -14,6 +14,7 @@ mkdir -p dist-app
 cp -r dist/* dist-app/
 cp electron/main.cjs dist-app/main.cjs
 cp electron/preload.cjs dist-app/preload.cjs
+cp electron/markdown-export.cjs dist-app/markdown-export.cjs
 cp assets/icon_clean.png dist-app/icon.png
 
 # In production packaged app, load index.html from same directory

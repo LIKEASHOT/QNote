@@ -473,10 +473,11 @@ export const EditorView: React.FC<EditorViewProps> = ({ notebookId }) => {
 
   const handleExportMarkdown = async () => {
     if (!editor || !notebook) return;
-    const md = tiptapJsonToMarkdown(editor.getJSON(), notebook.title);
-    const res = await exportMarkdownFile(notebook.title, md);
+    const res = await exportMarkdownFile(notebook.title, editor.getJSON());
     if (res.success) {
-      setExportToast('已导出 Markdown 文件 (.md)');
+      setExportToast(res.skippedImages
+        ? `已导出 Markdown，${res.skippedImages} 张图片保留原链接或占位符`
+        : '已导出 Markdown 文件 (.md)');
     } else if (!res.canceled && res.error) {
       setExportToast(`导出失败：${res.error}`);
     }

@@ -2,6 +2,7 @@ delete process.env.ELECTRON_RUN_AS_NODE;
 const { app, BrowserWindow, shell, ipcMain, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { writeMarkdownExport } = require('./markdown-export.cjs');
 
 let mainWindow = null;
 
@@ -55,8 +56,8 @@ ipcMain.on('window-maximize-toggle', () => {
 });
 
 // Export Markdown (.md) via native macOS Save Dialog
-ipcMain.handle('export-markdown', async (_event, { title, content }) => {
-  if (!mainWindow) return { success: false, canceled: true };
+ipcMain.handle('export-markdown', async (event, { title, content, images = [] }) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents) return { success: false, canceled: true };
   const safeName = (title || 'QNote-笔记').replace(/[\\/:*?"<>|]/g, '_').trim() || 'QNote-笔记';
   const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
     title: '导出为 Markdown',
@@ -67,8 +68,8 @@ ipcMain.handle('export-markdown', async (_event, { title, content }) => {
     return { success: false, canceled: true };
   }
   try {
-    await fs.promises.writeFile(filePath, content, 'utf-8');
-    return { success: true, filePath };
+    const { skippedImages } = await writeMarkdownExport(filePath, content, images);
+    return { success: true, filePath, skippedImages };
   } catch (err) {
     return { success: false, error: err.message };
   }

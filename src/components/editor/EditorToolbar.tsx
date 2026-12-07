@@ -394,7 +394,9 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
                 <FileText className="w-4 h-4 text-[#58544E] mt-0.5 flex-shrink-0" />
                 <div>
                   <div className="text-xs font-medium text-[#38332B]">导出 Markdown (.md)</div>
-                  <div className="text-[10.5px] text-[#847D72]">保留代码/表格/公式，自动清理大图乱码</div>
+                  <div className="text-[10.5px] text-[#847D72]">
+                    {window.electronAPI?.exportMarkdown ? '同时保存图片文件夹' : '保存代码、表格和公式'}
+                  </div>
                 </div>
               </button>
 
