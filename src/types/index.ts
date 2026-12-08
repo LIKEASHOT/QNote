@@ -28,3 +28,9 @@ export interface OutlineItem {
 }
 
 export type CodeLanguage = 'java' | 'python' | 'javascript' | 'typescript' | 'sql' | 'bash' | 'rust' | 'json' | 'html' | 'css' | 'plaintext';
+
+export interface MarkdownDocument {
+  id: string;
+  title: string;
+  source: string;
+}

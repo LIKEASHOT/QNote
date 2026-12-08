@@ -1,3 +1,4 @@
+import type { MarkdownDocument } from '../types';
 import { JSONContent } from '@tiptap/core';
 
 export interface ExportResult {
@@ -21,6 +22,9 @@ declare global {
   interface Window {
     electronAPI?: {
       openMarkdown: () => Promise<void>;
+      onMarkdownOpened: (callback: (doc: MarkdownDocument) => void) => () => void;
+      closeMarkdown: (id: string) => void;
+      markdownImage: (id: string, reference: string) => Promise<string | null>;
       platform: string;
       toggleMaximize: () => void;
       exportMarkdown?: (payload: { title: string; content: string; images: MarkdownImage[] }) => Promise<ExportResult>;

@@ -1,19 +1,9 @@
 import MarkdownIt from 'markdown-it';
 import math from '@vscode/markdown-it-katex';
-import 'katex/dist/katex.min.css';
-import './styles/reader.css';
+import type { MarkdownDocument } from './types';
 
-declare global {
-  interface Window {
-    markdownReader: {
-      document(): Promise<string>;
-      image(reference: string): Promise<string | null>;
-    };
-  }
-}
-
-async function display(root: HTMLElement) {
-  const source = await window.markdownReader.document();
+export async function display(root: HTMLElement, doc: MarkdownDocument) {
+  const source = doc.source;
   const md = new MarkdownIt().use(math, { throwOnError: false, enableFencedBlocks: true });
   const renderImage = md.renderer.rules.image!;
   md.renderer.rules.image = (tokens, index, options, env, renderer) => {
@@ -52,12 +42,9 @@ async function display(root: HTMLElement) {
   const images = new Map<string, Promise<string | null>>();
   await Promise.all(Array.from(root.querySelectorAll<HTMLImageElement>('img[data-local-image]'), async image => {
     const reference = image.dataset.localImage!;
-    if (!images.has(reference)) images.set(reference, window.markdownReader.image(reference));
+    if (!images.has(reference)) images.set(reference, window.electronAPI!.markdownImage(doc.id, reference));
     const url = await images.get(reference);
     if (url) image.src = url;
     else image.replaceWith(document.createTextNode('图片无法加载：' + reference));
   }));
 }
-
-const root = document.querySelector<HTMLElement>('main')!;
-display(root).catch(() => { root.textContent = '无法读取这份 Markdown 文件。'; });

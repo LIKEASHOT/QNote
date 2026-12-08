@@ -4,11 +4,14 @@ const path = require('path');
 const fs = require('fs');
 const { writeMarkdownExport } = require('./markdown-export.cjs');
 
-require('./markdown-reader.cjs');
+const registerFileOpen = require('./markdown-reader.cjs');
 
 let mainWindow = null;
 
+registerFileOpen(createWindow);
+
 function createWindow() {
+  if (mainWindow) return mainWindow;
   mainWindow = new BrowserWindow({
     width: 1240,
     height: 840,
@@ -38,13 +41,14 @@ function createWindow() {
 
   // Open external links in default browser instead of the app window
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+  return mainWindow;
 }
 
 // Window Maximize/Zoom toggle on double-click

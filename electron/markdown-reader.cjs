@@ -1,47 +1,28 @@
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const fs = require('node:fs/promises');
-const { existsSync } = require('node:fs');
 const path = require('node:path');
 
-const readers = new Map();
+const directories = new Map();
+let pending = [];
+let ready = false;
 const extensions = ['md', 'markdown', 'mdown'];
 const imageTypes = new Map(Object.entries({
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
   '.webp': 'image/webp', '.svg': 'image/svg+xml', '.avif': 'image/avif', '.bmp': 'image/bmp',
 }));
 
-async function openDocument(filename) {
+async function openDocument(filename, owner) {
   try {
-    const source = await fs.readFile(filename, 'utf8');
-    const directory = await fs.realpath(path.dirname(filename));
-    const reader = new BrowserWindow({
-      width: 1180, height: 860, minWidth: 400, minHeight: 300, show: false,
-      title: path.basename(filename), backgroundColor: '#ffffff',
-      webPreferences: { preload: path.join(__dirname, 'reader-preload.cjs'), sandbox: true },
-    });
-    const contents = reader.webContents;
-    readers.set(contents.id, { window: reader, source, directory });
-    const id = contents.id;
-    reader.on('closed', () => readers.delete(id));
-    contents.on('will-navigate', event => event.preventDefault());
-    contents.setWindowOpenHandler(({ url }) => {
-      if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
-      return { action: 'deny' };
-    });
-    try {
-      if (app.isPackaged) {
-        const root = app.getAppPath();
-        const entry = existsSync(path.join(root, 'reader.html')) ? 'reader.html' : 'dist/reader.html';
-        await reader.loadFile(path.join(root, entry));
-      } else {
-        await reader.loadURL('http://localhost:5173/reader.html');
-      }
-      reader.setTitle(path.basename(filename));
-      reader.show();
-    } catch (error) {
-      reader.destroy();
-      throw error;
-    }
+    const realFile = await fs.realpath(filename);
+    const id = 'markdown:' + realFile;
+    const source = await fs.readFile(realFile, 'utf8');
+    if (owner.isDestroyed()) return;
+    directories.set(id, path.dirname(realFile));
+    const doc = { id, title: path.basename(filename), source };
+    if (ready) owner.webContents.send('markdown-opened', doc);
+    else pending.push(doc);
+    if (owner.isMinimized()) owner.restore();
+    owner.show();
   } catch (error) {
     dialog.showErrorBox('无法打开 Markdown', error.message);
   }
@@ -51,19 +32,25 @@ async function chooseDocument(owner) {
   const result = await dialog.showOpenDialog(owner, {
     title: '打开 Markdown', properties: ['openFile'], filters: [{ name: 'Markdown', extensions }],
   });
-  if (!result.canceled && result.filePaths[0]) await openDocument(result.filePaths[0]);
+  if (!result.canceled && result.filePaths[0]) await openDocument(result.filePaths[0], owner);
 }
 
 ipcMain.handle('choose-markdown', event => chooseDocument(BrowserWindow.fromWebContents(event.sender)));
-ipcMain.handle('reader-document', event => readers.get(event.sender.id)?.source);
-ipcMain.handle('reader-image', async (event, reference) => {
-  const doc = readers.get(event.sender.id);
-  if (!doc || typeof reference !== 'string') return null;
+ipcMain.on('markdown-ready', event => {
+  if (event.senderFrame !== event.sender.mainFrame) return;
+  ready = true;
+  for (const doc of pending) event.sender.send('markdown-opened', doc);
+  pending = [];
+});
+ipcMain.on('markdown-closed', (_, id) => directories.delete(id));
+ipcMain.handle('reader-image', async (_, id, reference) => {
+  const directory = directories.get(id);
+  if (!directory || typeof reference !== 'string') return null;
   try {
     const relative = decodeURIComponent(reference.split(/[?#]/, 1)[0]);
     if (!relative || path.isAbsolute(relative)) return null;
-    const file = await fs.realpath(path.resolve(doc.directory, relative));
-    const within = path.relative(doc.directory, file);
+    const file = await fs.realpath(path.resolve(directory, relative));
+    const within = path.relative(directory, file);
     if (within === '..' || within.startsWith('..' + path.sep)) return null;
     const type = imageTypes.get(path.extname(file).toLowerCase());
     if (!type || !(await fs.stat(file)).isFile()) return null;
@@ -73,13 +60,23 @@ ipcMain.handle('reader-image', async (event, reference) => {
   }
 });
 
-app.on('open-file', (event, filename) => {
-  if (extensions.includes(path.extname(filename).slice(1).toLowerCase())) {
-    event.preventDefault();
-    void app.whenReady().then(() => openDocument(filename));
-  }
-});
+module.exports = function registerFileOpen(getWindow) {
+  app.on('open-file', (event, filename) => {
+    if (extensions.includes(path.extname(filename).slice(1).toLowerCase())) {
+      event.preventDefault();
+      void app.whenReady().then(() => openDocument(filename, getWindow()));
+    }
+  });
+};
 app.on('browser-window-created', (_, window) => {
+  window.on('closed', () => {
+    ready = false;
+    pending = [];
+    directories.clear();
+  });
+  window.webContents.on('did-start-navigation', details => {
+    if (details.isMainFrame && !details.isSameDocument) ready = false;
+  });
   window.webContents.on('before-input-event', (event, key) => {
     if (key.type === 'keyDown' && key.meta && !key.shift && !key.alt && key.key.toLowerCase() === 'o') {
       event.preventDefault();

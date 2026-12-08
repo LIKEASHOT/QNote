@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, X, Plus, Search, PanelLeft, Check } from 'lucide-react';
+import { BookOpen, X, Plus, Search, PanelLeft, FileText, Check } from 'lucide-react';
 import { useTabStore } from '../../stores/useTabStore';
 import { useNotebookStore } from '../../stores/useNotebookStore';
 import { NATURAL_PALETTES } from '../../constants/theme';
@@ -8,6 +8,7 @@ export const TitleBar: React.FC = () => {
   const {
     activeView,
     openTabIds,
+    markdown,
     activeTabId,
     setActiveTab,
     closeTab,
@@ -58,10 +59,11 @@ export const TitleBar: React.FC = () => {
       <div className="flex-1 flex items-center space-x-1 overflow-x-auto no-scrollbar mx-2 h-full py-1">
         {openTabIds.map((tabId) => {
           const nb = notebooks.find((n) => n.id === tabId);
-          if (!nb) return null;
+          const doc = markdown[tabId];
+          if (!nb && !doc) return null;
 
           const isActive = activeView === 'editor' && activeTabId === tabId;
-          const palette = NATURAL_PALETTES[nb.colorKey] || NATURAL_PALETTES.clay;
+          const palette = NATURAL_PALETTES[nb?.colorKey || 'clay'] || NATURAL_PALETTES.clay;
 
           return (
             <div
@@ -74,13 +76,13 @@ export const TitleBar: React.FC = () => {
               }`}
             >
               {/* Notebook Color Indicator */}
-              <span
+              {doc ? <FileText className="w-3.5 h-3.5 shrink-0" /> : <span
                 className="w-2 h-2 rounded-full flex-shrink-0"
                 style={{ backgroundColor: palette.color }}
-              />
+              />}
 
               {/* Title */}
-              <span className="truncate flex-1">{nb.title}</span>
+              <span className="truncate flex-1">{doc?.title ?? nb?.title}</span>
 
               {/* Close Button */}
               <button
@@ -113,7 +115,7 @@ export const TitleBar: React.FC = () => {
       <div className="flex items-center space-x-2">
         <span className="hidden md:flex items-center space-x-1 text-[11px] text-[#A4A09A] pr-1">
           <Check className="w-3 h-3 text-[#9EAD90]" />
-          <span>已保存</span>
+          <span>{activeTabId && markdown[activeTabId] ? '只读' : '已保存'}</span>
         </span>
 
         {window.electronAPI?.openMarkdown && (
@@ -136,7 +138,7 @@ export const TitleBar: React.FC = () => {
         </button>
 
         {/* Outline Toggle (only shown when in editor view) */}
-        {activeView === 'editor' && (
+        {activeView === 'editor' && activeTabId && !markdown[activeTabId] && (
           <button
             onClick={toggleOutline}
             className={`app-no-drag p-1.5 rounded-lg border transition-all ${

@@ -1,7 +1,11 @@
 import { create } from 'zustand';
 
+import type { MarkdownDocument } from '../types';
+
 interface TabState {
   activeView: 'bookshelf' | 'editor';
+  markdown: Record<string, MarkdownDocument>;
+  openMarkdown: (doc: MarkdownDocument) => void;
   openTabIds: string[];
   activeTabId: string | null;
   isOutlineOpen: boolean;
@@ -18,52 +22,36 @@ interface TabState {
 }
 
 export const useTabStore = create<TabState>((set, get) => ({
-  activeView: 'editor',
-  openTabIds: ['nb-java-concurrency', 'nb-transformer-paper'],
-  activeTabId: 'nb-java-concurrency',
+  activeView: 'bookshelf',
+  openTabIds: [],
+  activeTabId: null,
+  markdown: {},
   isOutlineOpen: true,
   isSearchOpen: false,
 
-  openNotebook: (id) => {
-    const { openTabIds } = get();
-    if (!openTabIds.includes(id)) {
-      set({
-        openTabIds: [...openTabIds, id],
-        activeTabId: id,
-        activeView: 'editor',
-      });
-    } else {
-      set({
-        activeTabId: id,
-        activeView: 'editor',
-      });
-    }
+  openNotebook: (id) => set(state => ({
+    openTabIds: state.openTabIds.includes(id) ? state.openTabIds : [...state.openTabIds, id],
+    activeTabId: id,
+    activeView: 'editor',
+  })),
+
+  openMarkdown: (doc) => {
+    set(state => ({ markdown: { ...state.markdown, [doc.id]: doc } }));
+    get().openNotebook(doc.id);
   },
 
   closeTab: (id) => {
-    const { openTabIds, activeTabId } = get();
-    const newTabs = openTabIds.filter((tabId) => tabId !== id);
-    
-    if (newTabs.length === 0) {
-      set({
-        openTabIds: [],
-        activeTabId: null,
-        activeView: 'bookshelf',
-      });
-      return;
+    const state = get();
+    const tabs = state.openTabIds.filter(tab => tab !== id);
+    const active = state.activeTabId === id
+      ? tabs[Math.max(0, state.openTabIds.indexOf(id) - 1)] ?? null
+      : state.activeTabId;
+    const markdown = { ...state.markdown };
+    if (markdown[id]) {
+      delete markdown[id];
+      window.electronAPI?.closeMarkdown(id);
     }
-
-    if (activeTabId === id) {
-      // Switch to previous or first tab
-      const closedIndex = openTabIds.indexOf(id);
-      const nextActive = newTabs[Math.max(0, closedIndex - 1)];
-      set({
-        openTabIds: newTabs,
-        activeTabId: nextActive,
-      });
-    } else {
-      set({ openTabIds: newTabs });
-    }
+    set({ markdown, openTabIds: tabs, activeTabId: active, activeView: active ? 'editor' : 'bookshelf' });
   },
 
   setActiveTab: (id) => {
@@ -74,7 +62,7 @@ export const useTabStore = create<TabState>((set, get) => ({
   },
 
   goToBookshelf: () => {
-    set({ activeView: 'bookshelf' });
+    set({ activeView: 'bookshelf', activeTabId: null });
   },
 
   toggleOutline: () => {
