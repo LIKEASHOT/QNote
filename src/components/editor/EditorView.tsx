@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
+import { Fragment, Slice } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
+import { handlePaste as pasteTableCells } from '@tiptap/pm/tables';
 import StarterKit from '@tiptap/starter-kit';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import Table from '@tiptap/extension-table';
@@ -20,7 +22,7 @@ import { useTabStore } from '../../stores/useTabStore';
 import { useNotebookStore } from '../../stores/useNotebookStore';
 import { OutlineItem } from '../../types';
 import { lowlight } from '../../utils/lowlightSetup';
-import { detectCode, detectTable } from '../../utils/pasteDetector';
+import { detectCode, detectTextTable } from '../../utils/pasteDetector';
 import {
   tiptapJsonToMarkdown,
   exportMarkdownFile,
@@ -225,9 +227,17 @@ export const EditorView: React.FC<EditorViewProps> = ({ notebookId }) => {
         }
         return false;
       },
-      handlePaste: (_view, event) => {
+      handlePaste: (view, event, slice) => {
         const clipboard = event.clipboardData;
         if (!clipboard) return false;
+
+        // Let ProseMirror insert rich tables with their original cells and marks.
+        let hasTable = false;
+        slice.content.descendants((node) => {
+          if (node.type.spec.tableRole) hasTable = true;
+          return !hasTable;
+        });
+        if (hasTable) return false;
 
         // 1. Check Image
         const items = clipboard.items;
@@ -250,18 +260,27 @@ export const EditorView: React.FC<EditorViewProps> = ({ notebookId }) => {
         }
 
         const plainText = clipboard.getData('text/plain');
-        const htmlText = clipboard.getData('text/html');
 
-        // 2. Check Table paste
-        const tableResult = detectTable(plainText, htmlText);
-        if (tableResult.isTable && tableResult.rows && tableResult.rows.length > 0) {
-          event.preventDefault();
-          const rows = tableResult.rows;
-          const rowsCount = rows.length;
-          const colsCount = rows[0].length;
-
-          // Insert table
-          editor?.chain().focus().insertTable({ rows: rowsCount, cols: colsCount, withHeaderRow: true }).run();
+        // Build editable cells for plain-text tables with no rich table available.
+        const { state } = view;
+        const rows = state.selection.$from.parent.type.spec.code ? null : detectTextTable(plainText);
+        if (rows) {
+          const { schema } = state;
+          const { table, tableRow, tableHeader, tableCell, paragraph } = schema.nodes;
+          const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
+          const rowNodes = rows.map((row, index) => {
+            const cellType = index === 0 ? tableHeader : tableCell;
+            const cells = Array.from({ length: width }, (_, column) => {
+              const text = row[column];
+              return cellType.create(null, paragraph.create(null, text ? schema.text(text) : null));
+            });
+            return tableRow.create(null, cells);
+          });
+          const tableNode = table.create(null, rowNodes);
+          const tableSlice = new Slice(Fragment.from(tableNode), 0, 0);
+          if (!pasteTableCells(view, event, tableSlice)) {
+            view.dispatch(state.tr.replaceSelection(tableSlice).scrollIntoView().setMeta('paste', true).setMeta('uiEvent', 'paste'));
+          }
           return true;
         }
 

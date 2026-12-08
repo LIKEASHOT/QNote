@@ -4,12 +4,6 @@ export interface CodeDetectionResult {
   confidence: number;
 }
 
-export interface TableDetectionResult {
-  isTable: boolean;
-  headers?: string[];
-  rows?: string[][];
-}
-
 export function detectCode(text: string): CodeDetectionResult {
   const trimmed = text.trim();
   if (!trimmed || trimmed.length < 15) {
@@ -75,52 +69,27 @@ export function detectCode(text: string): CodeDetectionResult {
   return { isCode: false, language: 'plaintext', confidence: 0 };
 }
 
-export function detectTable(text: string, html: string): TableDetectionResult {
-  // 1. Check HTML table
-  if (html && html.includes('<table') && html.includes('</table>')) {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(html, 'text/html');
-    const table = doc.querySelector('table');
-    if (table) {
-      const rows: string[][] = [];
-      const trs = table.querySelectorAll('tr');
-      trs.forEach((tr) => {
-        const cells: string[] = [];
-        tr.querySelectorAll('td, th').forEach((cell) => {
-          cells.push(cell.textContent?.trim() || '');
-        });
-        if (cells.length > 0) rows.push(cells);
-      });
-      if (rows.length > 1 && rows[0].length > 1) {
-        return { isTable: true, rows };
-      }
-    }
+export function detectTextTable(text: string): string[][] | null {
+  const lines = text.split(/\r\n?|\n/).filter((line) => line.trim() || line.includes('\t'));
+  if (lines.length < 2) return null;
+
+  const tabRows = lines.map((line) => line.split('\t'));
+  const headerWidth = tabRows[0].length;
+  if (headerWidth > 1 && tabRows.every((row) => Math.abs(row.length - headerWidth) <= 1)) {
+    return tabRows;
   }
 
-  // 2. Check TSV / tab-delimited text (e.g. from Excel/Sheets copy)
-  const lines = text.trim().split('\n');
-  if (lines.length >= 2) {
-    const tabCounts = lines.map((l) => (l.match(/\t/g) || []).length);
-    const hasTabs = tabCounts[0] >= 1 && tabCounts.every((c) => Math.abs(c - tabCounts[0]) <= 1);
-    if (hasTabs) {
-      const rows = lines.map((l) => l.split('\t').map((c) => c.trim()));
-      return { isTable: true, rows };
-    }
-
-    // 3. Check Markdown pipe table
-    if (lines.some((l) => l.includes('|') && /^\s*\|?.*\|.*\|?\s*$/.test(l))) {
-      const nonSeparatorLines = lines.filter((l) => !/^\s*\|?\s*:?-+:?\s*\|/.test(l));
-      const rows = nonSeparatorLines.map((l) =>
-        l
-          .split('|')
-          .map((c) => c.trim())
-          .filter((c, idx, arr) => (idx === 0 && !c) ? false : (idx === arr.length - 1 && !c) ? false : true)
-      );
-      if (rows.length >= 2 && rows[0].length >= 2) {
-        return { isTable: true, rows };
-      }
-    }
+  const pipeRows = lines.map((line) => {
+    const cells = line.trim().split(/(?<!\\)\|/);
+    if (cells[0] === '') cells.shift();
+    if (cells[cells.length - 1] === '') cells.pop();
+    return cells.map((cell) => cell.trim().replace(/\\\|/g, '|'));
+  });
+  const [header, separator, ...body] = pipeRows;
+  if (header.length < 2 || separator.length !== header.length ||
+      !separator.every((cell) => /^:?-+:?$/.test(cell)) || body.some((row) => row.length < 2)) {
+    return null;
   }
 
-  return { isTable: false };
+  return [header, ...body];
 }
