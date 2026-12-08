@@ -4,6 +4,8 @@ const path = require('path');
 const fs = require('fs');
 const { writeMarkdownExport } = require('./markdown-export.cjs');
 
+require('./markdown-reader.cjs');
+
 let mainWindow = null;
 
 function createWindow() {

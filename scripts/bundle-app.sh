@@ -13,6 +13,7 @@ mkdir -p dist-app
 
 cp -r dist/* dist-app/
 cp electron/main.cjs dist-app/main.cjs
+cp electron/markdown-reader.cjs electron/reader-preload.cjs dist-app/
 cp electron/preload.cjs dist-app/preload.cjs
 cp electron/markdown-export.cjs dist-app/markdown-export.cjs
 cp assets/icon_clean.png dist-app/icon.png
@@ -36,6 +37,7 @@ npx electron-packager dist-app QNote \
   --out=release \
   --overwrite \
   --icon=assets/AppIcon \
+  --extend-info=electron/document-types.plist \
   --app-bundle-id=com.qnote.app \
   --app-category-type=public.app-category.productivity
 

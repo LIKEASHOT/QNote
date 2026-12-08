@@ -20,6 +20,7 @@ type ImageRenderer = (node: JSONContent) => string;
 declare global {
   interface Window {
     electronAPI?: {
+      openMarkdown: () => Promise<void>;
       platform: string;
       toggleMaximize: () => void;
       exportMarkdown?: (payload: { title: string; content: string; images: MarkdownImage[] }) => Promise<ExportResult>;

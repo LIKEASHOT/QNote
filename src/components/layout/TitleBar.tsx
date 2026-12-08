@@ -116,6 +116,12 @@ export const TitleBar: React.FC = () => {
           <span>已保存</span>
         </span>
 
+        {window.electronAPI?.openMarkdown && (
+          <button onClick={() => void window.electronAPI?.openMarkdown()}
+            className="app-no-drag px-2 py-1 rounded-lg text-xs text-[#58544E] hover:bg-[#E8DFD1]"
+            title="打开 Markdown 文件 (⌘O)">打开 Markdown</button>
+        )}
+
         {/* Search Pill */}
         <button
           onClick={toggleSearch}

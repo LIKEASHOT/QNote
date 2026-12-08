@@ -1,0 +1,19 @@
+* { box-sizing: border-box; }
+body { margin: 0; color: #383838; background: white; font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+main { max-width: 1250px; margin: auto; padding: 16px clamp(18px, 3.6vw, 48px) 64px; overflow-wrap: anywhere; }
+h1, h2, h3, h4, h5, h6 { line-height: 1.35; margin: 1.15em 0 .6em; }
+h1:first-child { margin-top: 0; }
+h1 { font-size: 1.65em; } h2 { font-size: 1.4em; } h3 { font-size: 1.18em; }
+p { margin: .8em 0; }
+a { color: #145fba; text-decoration: none; } a:hover { text-decoration: underline; }
+img { max-width: 100%; height: auto; vertical-align: middle; }
+blockquote { margin: 1em 0; padding: .1em 1em; border-left: 4px solid #dedede; background: #f8f8f8; }
+blockquote p { margin: .25em 0; }
+ul, ol { padding-left: 1.6em; } li { margin: .25em 0; } li > ul, li > ol { margin-block: .25em; }
+code { font-family: ui-monospace, monospace; font-size: .9em; background: #f5f4f2; padding: .12em .28em; border-radius: 3px; }
+pre { overflow-x: auto; padding: 14px; border-radius: 5px; background: #f5f4f2; } pre code { padding: 0; }
+.table-scroll, .katex-display { max-width: 100%; overflow-x: auto; }
+.katex-display { padding-block: .25em; }
+table { border-collapse: collapse; font-size: .96em; }
+td, th { border: 1px solid #dedede; padding: .4em .9em; min-width: 4em; }
+th { background: #f2f2f2; } tr:nth-child(even) td { background: #fafafa; }
