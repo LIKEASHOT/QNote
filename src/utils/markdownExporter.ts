@@ -23,6 +23,7 @@ declare global {
     electronAPI?: {
       openMarkdown: () => Promise<void>;
       onMarkdownOpened: (callback: (doc: MarkdownDocument) => void) => () => void;
+      refreshMarkdown: (id: string) => Promise<string>;
       closeMarkdown: (id: string) => void;
       markdownImage: (id: string, reference: string) => Promise<string | null>;
       platform: string;

@@ -6,6 +6,7 @@ interface TabState {
   activeView: 'bookshelf' | 'editor';
   markdown: Record<string, MarkdownDocument>;
   openMarkdown: (doc: MarkdownDocument) => void;
+  refreshMarkdown: (id: string) => Promise<void>;
   openTabIds: string[];
   activeTabId: string | null;
   isOutlineOpen: boolean;
@@ -38,6 +39,15 @@ export const useTabStore = create<TabState>((set, get) => ({
   openMarkdown: (doc) => {
     set(state => ({ markdown: { ...state.markdown, [doc.id]: doc } }));
     get().openNotebook(doc.id);
+  },
+
+  refreshMarkdown: async (id) => {
+    const doc = get().markdown[id];
+    if (!doc || !window.electronAPI) return;
+    const source = await window.electronAPI.refreshMarkdown(id);
+    set(state => state.markdown[id] === doc
+      ? { markdown: { ...state.markdown, [id]: { ...doc, source } } }
+      : state);
   },
 
   closeTab: (id) => {

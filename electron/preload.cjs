@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.send('markdown-ready');
     return () => ipcRenderer.removeListener('markdown-opened', listener);
   },
+  refreshMarkdown: id => ipcRenderer.invoke('refresh-markdown', id),
   closeMarkdown: id => ipcRenderer.send('markdown-closed', id),
   markdownImage: (id, reference) => ipcRenderer.invoke('reader-image', id, reference),
   platform: process.platform,

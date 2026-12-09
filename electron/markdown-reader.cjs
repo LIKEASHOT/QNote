@@ -2,7 +2,7 @@ const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-const directories = new Map();
+const openFiles = new Map();
 let pending = [];
 let ready = false;
 const extensions = ['md', 'markdown', 'mdown'];
@@ -17,7 +17,7 @@ async function openDocument(filename, owner) {
     const id = 'markdown:' + realFile;
     const source = await fs.readFile(realFile, 'utf8');
     if (owner.isDestroyed()) return;
-    directories.set(id, path.dirname(realFile));
+    openFiles.set(id, realFile);
     const doc = { id, title: path.basename(filename), source };
     if (ready) owner.webContents.send('markdown-opened', doc);
     else pending.push(doc);
@@ -42,11 +42,17 @@ ipcMain.on('markdown-ready', event => {
   for (const doc of pending) event.sender.send('markdown-opened', doc);
   pending = [];
 });
-ipcMain.on('markdown-closed', (_, id) => directories.delete(id));
+ipcMain.on('markdown-closed', (_, id) => openFiles.delete(id));
+ipcMain.handle('refresh-markdown', async (event, id) => {
+  const filename = openFiles.get(id);
+  if (event.senderFrame !== event.sender.mainFrame || !filename) throw new Error('文档已关闭');
+  return fs.readFile(filename, 'utf8');
+});
 ipcMain.handle('reader-image', async (_, id, reference) => {
-  const directory = directories.get(id);
-  if (!directory || typeof reference !== 'string') return null;
+  const filename = openFiles.get(id);
+  if (!filename || typeof reference !== 'string') return null;
   try {
+    const directory = path.dirname(filename);
     const relative = decodeURIComponent(reference.split(/[?#]/, 1)[0]);
     if (!relative || path.isAbsolute(relative)) return null;
     const file = await fs.realpath(path.resolve(directory, relative));
@@ -72,7 +78,7 @@ app.on('browser-window-created', (_, window) => {
   window.on('closed', () => {
     ready = false;
     pending = [];
-    directories.clear();
+    openFiles.clear();
   });
   window.webContents.on('did-start-navigation', details => {
     if (details.isMainFrame && !details.isSameDocument) ready = false;

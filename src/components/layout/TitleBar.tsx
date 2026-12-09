@@ -1,8 +1,35 @@
 import React from 'react';
-import { BookOpen, X, Plus, Search, PanelLeft, FileText, Check } from 'lucide-react';
+import { BookOpen, X, Plus, Search, PanelLeft, FileText, RefreshCw, Check } from 'lucide-react';
 import { useTabStore } from '../../stores/useTabStore';
 import { useNotebookStore } from '../../stores/useNotebookStore';
 import { NATURAL_PALETTES } from '../../constants/theme';
+
+function RefreshMarkdownButton({ id }: { id: string }) {
+  const refresh = useTabStore(state => state.refreshMarkdown);
+  const [busy, setBusy] = React.useState(false);
+  const [failed, setFailed] = React.useState(false);
+  async function handleRefresh() {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await refresh(id);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      {failed && <span role="alert" className="text-xs text-[#A45842]">无法读取原文件</span>}
+      <button type="button" disabled={busy} onClick={handleRefresh} title="从磁盘刷新当前 Markdown"
+        className="app-no-drag flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-[#58544E] hover:bg-[#E8DFD1] disabled:opacity-50">
+        <RefreshCw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
+        刷新
+      </button>
+    </>
+  );
+}
 
 export const TitleBar: React.FC = () => {
   const {
@@ -117,6 +144,8 @@ export const TitleBar: React.FC = () => {
           <Check className="w-3 h-3 text-[#9EAD90]" />
           <span>{activeTabId && markdown[activeTabId] ? '只读' : '已保存'}</span>
         </span>
+
+        {activeTabId && markdown[activeTabId] && <RefreshMarkdownButton key={activeTabId} id={activeTabId} />}
 
         {window.electronAPI?.openMarkdown && (
           <button onClick={() => void window.electronAPI?.openMarkdown()}
